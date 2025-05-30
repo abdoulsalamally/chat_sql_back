@@ -225,34 +225,32 @@ async function getNaturalResponse(queryResults: any[], sqlQuery: string) {
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
     const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
 
-  const prompt = `Given this SQL query: "${sqlQuery}" 
-    and its results: ${JSON.stringify(queryResults, null, 2)},
-    please provide a natural language summary of what the data shows. 
-    
-    Format your response as follows:
-    - List key data points directly
-    - Use bullet points for main findings
-    - Include numbers/quantities
-    - Highlight top items/values
-    - Mention any significant patterns
+    const prompt = `Pour cette requête SQL : "${sqlQuery}"
+    et ses résultats : ${JSON.stringify(queryResults, null, 2)},
+    veuillez fournir un résumé en langage naturel de ce que montrent les données.
+    Formatez votre réponse comme suit :
+    - Listez directement les points de données clés
+    - Utilisez des puces pour les principales conclusions
+    - Incluez les nombres/quantités
+    - Mettez en évidence les éléments/valeurs les plus importants
+    - Mentionnez les tendances significatives
 
-    Keep response brief and start directly with facts. No introductory sentences..
-    If the query returns no results, respond with "No data found for the given query.
-    If the query is invalid or returns an error, respond with "Invalid query or database connection error.
-    ".
+    Gardez la réponse brève et commencez directement par les faits. Pas de phrases d'introduction.
+    Si la requête ne renvoie aucun résultat, répondez "Aucune donnée trouvée pour la requête donnée."
+    Si la requête est invalide ou renvoie une erreur, répondez "Requête invalide ou erreur de connexion à la base de données."
     `;
 
     const result = await model.generateContent(prompt);
     const response = await result.response;
     
     if (!response.text()) {
-      throw new Error("Empty response from Gemini API");
+      throw new Error("Réponse vide de l'API Gemini");
     }
     
     return response.text();
   } catch (error) {
-    console.error("Error in getNaturalResponse:", error);
-    return `Unable to generate natural language response: ${error instanceof Error ? error.message : 'Unknown error'}`;
+    console.error("Erreur dans getNaturalResponse:", error);
+    return `Impossible de générer une réponse en langage naturel: ${error instanceof Error ? error.message : 'Erreur inconnue'}`;
   }
 }
 
