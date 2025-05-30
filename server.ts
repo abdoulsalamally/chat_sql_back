@@ -225,19 +225,35 @@ async function getNaturalResponse(queryResults: any[], sqlQuery: string) {
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
     const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
 
-    const prompt = `Pour cette requête SQL : "${sqlQuery}"
-    et ses résultats : ${JSON.stringify(queryResults, null, 2)},
-    veuillez fournir un résumé en langage naturel de ce que montrent les données.
-    Formatez votre réponse comme suit :
-    - Listez directement les points de données clés
-    - Utilisez des puces pour les principales conclusions
-    - Incluez les nombres/quantités
-    - Mettez en évidence les éléments/valeurs les plus importants
-    - Mentionnez les tendances significatives
+    const prompt = `Analysez cette requête SQL : "${sqlQuery}"
+    et ces résultats : ${JSON.stringify(queryResults, null, 2)}
 
-    Gardez la réponse brève et commencez directement par les faits. Pas de phrases d'introduction.
-    Si la requête ne renvoie aucun résultat, répondez "Aucune donnée trouvée pour la requête donnée."
-    Si la requête est invalide ou renvoie une erreur, répondez "Requête invalide ou erreur de connexion à la base de données."
+    Instructions de formatage :
+    1. Si les résultats contiennent une liste d'employés ou de personnes :
+       - Présentez chaque personne sur une nouvelle ligne numérotée
+       - Incluez toutes les informations pertinentes (nom, poste, département, etc.)
+       - Format exemple : "1. [Nom] - [Poste] (Département: [Dept])"
+       - Eviter d'etre technique, utilisez un langage naturel simple sans toute fois expliquer ce que la requete SQL fait.
+    2. Pour les autres types de données :
+      veuillez fournir un résumé en langage naturel de ce que montrent les données.
+      Formatez votre réponse comme suit :
+      - Listez directement les points de données clés
+      - Utilisez des puces pour les principales conclusions
+      - Incluez les nombres/quantités
+      - Mettez en évidence les éléments/valeurs les plus importants
+      - Mentionnez les tendances significatives
+      - Eviter d'etre technique, utilisez un langage naturel simple sans toute fois expliquer ce que la requete SQL fait.
+      
+      Gardez la réponse brève et commencez directement par les faits. Pas de phrases d'introduction.
+
+    3. Règles générales :
+       - Listez TOUS les résultats, ne pas résumer si moins de 50 entrées
+       - Utilisez un format clair et lisible
+       - Préservez toutes les valeurs numériques exactes
+       - Incluez toutes les informations des colonnes importantes
+       - Eviter d'etre technique, utilisez un langage naturel simple sans toute fois expliquer ce que la requete SQL fait.
+    Si aucun résultat : "Aucune donnée trouvée."
+    Si erreur : "Erreur dans l'exécution de la requête."
     `;
 
     const result = await model.generateContent(prompt);
