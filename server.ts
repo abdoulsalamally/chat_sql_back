@@ -380,6 +380,139 @@ async function getNaturalResponse(queryResults: any[], sqlQuery: string) {
   }
 }
 
+// Function to generate table metadata for both PostgreSQL and MySQL
+async function generateTableMetaData(uri: string | MySQLConfig) {
+  try {
+    if (typeof uri === 'string') {
+      // PostgreSQL handling
+      const client = new Client({ connectionString: uri });
+      await client.connect();
+      
+      const result = await client.query(`
+        SELECT 
+          table_name,
+          column_name,
+          data_type,
+          is_nullable
+        FROM information_schema.columns 
+        WHERE table_schema = 'public'
+        ORDER BY table_name, ordinal_position;
+      `);
+      
+      await client.end();
+      
+      return result.rows;
+    } else {
+      // MySQL handling
+      const connection = await mysql2.createConnection({
+        host: uri.host,
+        user: uri.username,
+        password: uri.password || '',
+        database: uri.database,
+        port: uri.port || 3306
+      }).promise();
+
+      const [rows] = await connection.execute<mysql2.RowDataPacket[]>(`
+        SELECT 
+          table_name,
+          column_name,
+          data_type,
+          is_nullable
+        FROM information_schema.columns 
+        WHERE table_schema = ?
+        ORDER BY table_name, ordinal_position;
+      `, [uri.database]);
+      
+      await connection.end();
+      return rows;
+    }
+  } catch (error) {
+    console.error('Error generating table metadata:', error);
+    throw error;
+  }
+}
+
+// Update the getSuggestions endpoint
+app.post('/api/getSuggestions', async (req, res) => {
+  try {
+    const { uri } = req.body;
+    
+    const metaData = await generateTableMetaData(uri);
+    
+    if (!process.env.GEMINI_API_KEY) {
+      throw new Error("GEMINI_API_KEY is not set in environment variables");
+    }
+
+    const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
+    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+
+    const prompt = `
+    En tant qu'assistant SQL, analysez ce schéma de base de données et générez 5 questions pertinentes.
+    
+    Schéma de la base de données:
+    ${JSON.stringify(metaData, null, 2)}
+
+    Instructions:
+    - Générez des questions naturelles et simples
+    - Utilisez les relations entre les tables
+    - Incluez des questions sur les agrégations (sommes, moyennes, etc.)
+    - Incluez des questions sur les classements ou les tendances
+    - Évitez les termes techniques SQL
+    - Les questions doivent être en français
+    - Chaque question doit commencer par un emoji pertinent:
+      * 💰 pour les questions liées aux ventes/revenus
+      * 📊 pour les statistiques/tendances
+      * 👥 pour les questions sur les clients/employés
+      * 📈 pour les performances/croissance
+      * 🏆 pour les classements/tops
+    
+    Répondez UNIQUEMENT avec un objet JSON valide dans ce format exact:
+    {
+      "suggestions": [
+        "💰 Question sur les ventes",
+        "📊 Question sur les stats",
+        "👥 Question sur les personnes",
+        "📈 Question sur la croissance",
+        "🏆 Question sur les tops"
+      ]
+    }
+
+    NE PAS inclure de formatage markdown, de backticks, ou d'autres caractères spéciaux.
+    NE PAS inclure d'explications ou de texte supplémentaire.
+    SEULEMENT l'objet JSON avec les emojis au début de chaque question.`;
+
+    const result = await model.generateContent(prompt);
+    const response = await result.response;
+    
+    if (!response.text()) {
+      throw new Error("Réponse vide de l'API Gemini");
+    }
+
+    // Clean the response text before parsing
+    const cleanedResponse = response.text()
+      .replace(/```json\s*/, '')
+      .replace(/```\s*$/, '')
+      .trim();
+
+    try {
+      const suggestions = JSON.parse(cleanedResponse);
+      return res.status(200).json(suggestions);
+    } catch (parseError) {
+      console.error("JSON parsing error:", parseError);
+      return res.status(500).json({
+        error: "Erreur de format dans la réponse",
+        rawResponse: cleanedResponse
+      });
+    }
+
+  } catch (error) {
+    console.error("Erreur dans getSuggestions:", error);
+    return res.status(500).json({
+      error: error instanceof Error ? error.message : "Erreur lors de la génération des suggestions",
+    });
+  }
+});
+
 // Start the server and listen on the specified port
 app.listen(PORT, () => {
   // Log a message when the server is successfully running
