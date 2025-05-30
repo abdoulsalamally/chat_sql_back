@@ -6,6 +6,7 @@ import morgan from 'morgan';
 import cors from 'cors';
 import mysql2 from 'mysql2';
 import { GoogleGenerativeAI } from "@google/generative-ai";
+import { Client } from 'pg';
 
 import { getQuery } from './src/service/openai';
 import { validateAndCorrectQuery } from './src/service/queryValidator';
@@ -33,6 +34,72 @@ app.use(cors({
 
 // Set the port number for the server
 const PORT = process.env.PORT;
+
+
+// Backend endpoint (Node.js/Express)
+app.post('/api/getTables', async (req, res) => {
+  try {
+    const { uri } = req.body;
+    
+    if (typeof uri === 'string') {
+      // PostgreSQL handling
+      const client = new Client({
+        connectionString: uri
+      });
+      
+      await client.connect();
+      
+      const result = await client.query(`
+        SELECT table_name 
+        FROM information_schema.tables 
+        WHERE table_schema = 'public'
+        AND table_type = 'BASE TABLE'
+        ORDER BY table_name;
+      `);
+      
+      await client.end();
+      
+      res.json({ 
+        tables: result.rows.map(row => row.table_name)
+      });
+      
+    } else {
+      // MySQL handling
+      const connection = await mysql2.createConnection({
+        host: uri.host,
+        user: uri.username,
+        password: uri.password,
+        database: uri.database,
+        port: uri.port
+      }).promise();
+
+      const [rows] = await connection.execute<mysql2.RowDataPacket[]>(`
+        SELECT table_name 
+        FROM information_schema.tables 
+        WHERE table_schema = ?
+        AND table_type = 'BASE TABLE'
+        ORDER BY table_name;
+      `, [uri.database]);
+      
+      await connection.end();
+      
+      // Convert column names to lowercase to match PostgreSQL style
+      const tables = rows.map(row => {
+        // Handle case-sensitivity issues
+        const tableName = row.TABLE_NAME || row.table_name;
+        return tableName;
+      }).filter(Boolean); // Remove any null/undefined values
+      
+      res.json({ tables });
+    }
+  } catch (error) {
+    console.error('Error fetching tables:', error);
+    res.status(500).json({ 
+      error: error instanceof Error ? error.message : 'Failed to fetch tables',
+      details: error instanceof Error && 'sqlMessage' in error ? error.sqlMessage : ''
+    });
+  }
+});
 
 app.post('/api/text-to-speech', async (req, res) => {
     try {
