@@ -24,6 +24,7 @@
   "dependencies": {
     "@ai-sdk/openai": "^1.1.9",
     "@anthropic-ai/sdk": "^0.36.3",
+    "@aws-sdk/client-polly": "^3.817.0",
     "@google/generative-ai": "^0.24.1",
     "ai": "^4.1.25",
     "cors": "^2.8.5",

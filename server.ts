@@ -10,6 +10,8 @@ import { GoogleGenerativeAI } from "@google/generative-ai";
 import { getQuery } from './src/service/openai';
 import { validateAndCorrectQuery } from './src/service/queryValidator';
 import { Sequelize } from 'sequelize';
+import { ConvertTextToSpeech } from './src/service/TextToSpeech';
+
 
 // First, add this interface at the top of the file
 interface MySQLConfig {
@@ -31,6 +33,45 @@ app.use(cors({
 
 // Set the port number for the server
 const PORT = process.env.PORT;
+
+app.post('/api/text-to-speech', async (req, res) => {
+    try {
+        const { text } = req.body;
+        
+        if (!text) {
+            return res.status(400).json({ 
+                error: 'Text is required' 
+            });
+        }
+
+        const result = await ConvertTextToSpeech(text);
+        
+        if (!result.audioBuffer) {
+            return res.status(500).json({ 
+                error: 'Failed to generate audio' 
+            });
+        }
+
+        // Set appropriate headers for audio file download
+        res.set({
+            'Content-Type': 'audio/mpeg',
+            'Content-Length': result.audioBuffer.length,
+            'Content-Disposition': 'attachment; filename="speech.mp3"',
+            'X-Text-Truncated': result.truncated,
+            'X-Original-Length': result.originalLength,
+            'X-Truncated-Length': result.truncatedLength
+        });
+
+        // Send the buffer directly
+        res.send(result.audioBuffer);
+
+    } catch (error) {
+        console.error('Text-to-speech error:', error);
+        res.status(500).json({ 
+            error: error instanceof Error ? error.message : 'Failed to convert text to speech' 
+        });
+    }
+});
 
 // Define a route for the root path ('/')
 app.post('/api/getResult', async (req, res) => {
@@ -132,6 +173,8 @@ app.post('/api/testConnection', async (req, res) => {
     })
   }
 })
+
+
 
 app.post('/api/testConnection_mysql', async (req, res) => {
   try {
