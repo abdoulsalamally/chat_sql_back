@@ -448,32 +448,48 @@ app.post('/api/getSuggestions', async (req, res) => {
 
     const prompt = `
     En tant qu'assistant SQL, analysez ce schéma de base de données et générez 5 questions pertinentes.
-    
+
     Schéma de la base de données:
     ${JSON.stringify(metaData, null, 2)}
 
     Instructions:
     - Générez des questions naturelles et simples
-    - Utilisez les relations entre les tables
+    - Utilisez les relations entre les tables pour obtenir des descriptions complètes
+    - Évitez les questions qui donneraient uniquement des IDs comme résultats
+    - Privilégiez les questions qui combinent les informations de plusieurs tables
+    - Assurez-vous d'inclure les noms, descriptions et détails pertinents dans les requêtes
     - Incluez des questions sur les agrégations (sommes, moyennes, etc.)
     - Incluez des questions sur les classements ou les tendances
     - Évitez les termes techniques SQL
     - Les questions doivent être en français
+
+    Règles pour des résultats plus descriptifs:
+    - Toujours inclure les colonnes de description/nom avec les IDs
+    - Suggérer des questions qui utilisent des JOINS pour obtenir les détails associés
+    - Penser aux relations parent-enfant entre les tables
+    - Inclure des questions qui combinent informations quantitatives et qualitatives
+
+    Format des questions:
     - Chaque question doit commencer par un emoji pertinent:
-      * 💰 pour les questions liées aux ventes/revenus
-      * 📊 pour les statistiques/tendances
-      * 👥 pour les questions sur les clients/employés
-      * 📈 pour les performances/croissance
-      * 🏆 pour les classements/tops
-    
+      * 💰 pour les questions liées aux ventes/revenus (avec détails des produits/services)
+      * 📊 pour les statistiques/tendances (incluant descriptions et contexte)
+      * 👥 pour les questions sur les clients/employés (avec noms et détails)
+      * 📈 pour les performances/croissance (avec descriptions complètes)
+      * 🏆 pour les classements/tops (incluant tous les détails pertinents)
+
+    Exemple de bonnes questions:
+    - "👥 Quels sont les noms et contacts de nos clients les plus fidèles?"
+    - "🏆 Quels sont les produits les plus vendus avec leurs noms et descriptions?"
+    - "💰 Quel est le chiffre d'affaires par catégorie de produits (avec noms des catégories)?"
+
     Répondez UNIQUEMENT avec un objet JSON valide dans ce format exact:
     {
       "suggestions": [
-        "💰 Question sur les ventes",
-        "📊 Question sur les stats",
-        "👥 Question sur les personnes",
-        "📈 Question sur la croissance",
-        "🏆 Question sur les tops"
+        "💰 Question complète avec détails",
+        "📊 Question avec contexte",
+        "👥 Question sur les personnes avec noms",
+        "📈 Question sur la croissance avec descriptions",
+        "🏆 Question sur les tops avec détails"
       ]
     }
 
