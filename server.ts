@@ -144,8 +144,10 @@ app.post('/api/text-to-speech', async (req, res) => {
 app.post('/api/getResult', async (req, res) => {
   let sequelize;
   try {
-    const { query, uri }: { query: string; uri: string | MySQLConfig } = req.body;
-
+    const { query, uri } = req.body;
+    
+    // Debug log
+    console.log('Received query:', query);
     // Convert MySQL config to connection string if needed
     const connectionString = typeof uri === 'object' && uri.dialect === 'mysql'
       ? `mysql://${uri.username}:${uri.password}@${uri.host}:${uri.port || 3306}/${uri.database}`
@@ -186,6 +188,9 @@ app.post('/api/getResult', async (req, res) => {
 
     // Validate and potentially correct the query
     const validationResult = await validateAndCorrectQuery(resp.query, sequelize);
+    
+    // Log validation result
+    console.log('Validation result:', validationResult);
     
     if (!validationResult.isValid) {
       await sequelize.close();

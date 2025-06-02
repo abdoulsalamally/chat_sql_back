@@ -9,6 +9,11 @@ export interface Relationships {
 export interface DbColumns {
   column_name: string;
   data_type: string;
+  column_default?: string | null;
+  is_nullable: string;
+  character_maximum_length?: number | null;
+  numeric_precision?: number | null;
+  numeric_scale?: number | null;
 }
 
 export interface DbTable {
