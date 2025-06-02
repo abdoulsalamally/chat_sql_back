@@ -333,7 +333,7 @@ async function getNaturalResponse(queryResults: any[], sqlQuery: string) {
     }
 
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-lite" });
 
     const prompt = `Analysez cette requête SQL : "${sqlQuery}"
     et ces résultats : ${JSON.stringify(queryResults, null, 2)}
@@ -444,7 +444,7 @@ app.post('/api/getSuggestions', async (req, res) => {
     }
 
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
-    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash" });
+    const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-lite" });
 
     const prompt = `
     En tant qu'assistant SQL, analysez ce schéma de base de données et générez 5 questions pertinentes.

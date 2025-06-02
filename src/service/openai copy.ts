@@ -188,7 +188,7 @@ ${metaData}
 export const callGemini = async (query: string, sys: string) => {
   try {
     const model = genAI.getGenerativeModel({ 
-      model: "gemini-2.0-flash",
+      model: "gemini-2.0-flash-lite",
       generationConfig: {
         temperature: 0.1,
         maxOutputTokens: 2048,
