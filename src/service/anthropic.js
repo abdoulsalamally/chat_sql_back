@@ -1,12 +1,9 @@
-import Anthropic from "@anthropic-ai/sdk";
+const Anthropic = require("@anthropic-ai/sdk");
 
 const { ANTHROPIC_API_KEY } = process.env;
 const anthropic = new Anthropic({ apiKey: ANTHROPIC_API_KEY});
 
-
-
-
-export const callClaude = async (query: string, sys: string) => {
+const callClaude = async (query, sys) => {
   const msg = await anthropic.messages.create({
     model: "claude-3-5-sonnet-20241022",
     max_tokens: 1000,
@@ -23,12 +20,12 @@ export const callClaude = async (query: string, sys: string) => {
         ]
         }
     ]
-    });
+  });
 
-    console.log(msg);
-    // @ts-ignore
-    return msg.content[0].text;
+  console.log(msg);
+  return msg.content[0].text;
 }
 
-
-
+module.exports = {
+  callClaude
+};

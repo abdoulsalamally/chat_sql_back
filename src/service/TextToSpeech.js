@@ -1,4 +1,4 @@
-import { PollyClient, SynthesizeSpeechCommand } from '@aws-sdk/client-polly';
+const { PollyClient, SynthesizeSpeechCommand } = require('@aws-sdk/client-polly');
 
 const MAX_TEXT_LENGTH = 3000; // AWS Polly's character limit
 
@@ -6,9 +6,9 @@ const MAX_TEXT_LENGTH = 3000; // AWS Polly's character limit
 const VOICE_MAP = {
     en: 'Joanna',
     fr: 'Lea'
-} as const;
+};
 
-export const ConvertTextToSpeech = async (text: string, language: string) => {
+const ConvertTextToSpeech = async (text, language) => {
     if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
         throw new Error('AWS credentials are not configured');
     }
@@ -43,7 +43,7 @@ export const ConvertTextToSpeech = async (text: string, language: string) => {
         }
 
         // Convert AudioStream to Buffer
-        const chunks: Uint8Array[] = [];
+        const chunks = [];
         for await (const chunk of AudioStream) {
             chunks.push(chunk);
         }
@@ -58,4 +58,8 @@ export const ConvertTextToSpeech = async (text: string, language: string) => {
         console.error('Polly synthesis error:', error);
         throw error;
     }
+};
+
+module.exports = {
+    ConvertTextToSpeech
 };

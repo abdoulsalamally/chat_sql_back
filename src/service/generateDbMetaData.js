@@ -1,17 +1,6 @@
-// const tables = [];
+const { Sequelize } = require("sequelize");
 
-import { Sequelize } from "sequelize";
-import { DbColumns, DbMetadata, DbTable, Relationships } from "../../types";
-
-
-// for(const table of tables){
-//   const colsAndDataTypes = [];
-//   updateTables();
-// }
-
-// const relationShips = [];
-
-export const getTablesAndSchemas = async (sequelize: Sequelize) => {
+const getTablesAndSchemas = async (sequelize) => {
   const database = sequelize.config.database;
   const isPostgres = sequelize.getDialect() === 'postgres';
   
@@ -27,7 +16,7 @@ export const getTablesAndSchemas = async (sequelize: Sequelize) => {
     AND table_type = 'BASE TABLE';
   `;
 
-  const result = await sequelize.query(query) as [DbTable[], unknown];
+  const result = await sequelize.query(query);
   const tables = result[0];
   if(tables.length > 0){
     for(const tab of tables){
@@ -39,7 +28,6 @@ export const getTablesAndSchemas = async (sequelize: Sequelize) => {
   return tables;
 }
 
-// Add type mapping between different SQL dialects
 const dialectDataTypeMap = {
   postgres: {
     'numeric': 'DECIMAL(65,2)',
@@ -77,7 +65,7 @@ const dialectDataTypeMap = {
   }
 };
 
-async function getTableColumns(tableName: string, schema: string, sequelize: Sequelize) {
+async function getTableColumns(tableName, schema, sequelize) {
   const database = sequelize.config.database;
   const dialect = sequelize.getDialect();
   const isPostgres = dialect === 'postgres';
@@ -139,11 +127,10 @@ async function getTableColumns(tableName: string, schema: string, sequelize: Seq
   `;
 
   const result = await sequelize.query(query);
-  const columns = result[0];
-  return columns as DbColumns[];
+  return result[0];
 }
 
-async function getTableRelationships(sequelize: Sequelize) {
+async function getTableRelationships(sequelize) {
   const database = sequelize.config.database;
   const isPostgres = sequelize.getDialect() === 'postgres';
   
@@ -176,10 +163,10 @@ async function getTableRelationships(sequelize: Sequelize) {
   `;
 
   const results = await sequelize.query(query);
-  return results[0] as Relationships[];
+  return results[0];
 }
 
-export const generateTableMetaData = async (uri: string | { [key: string]: any }) => {
+const generateTableMetaData = async (uri) => {
   console.log("generating meta data...");
   
   let sequelize;
@@ -201,7 +188,7 @@ export const generateTableMetaData = async (uri: string | { [key: string]: any }
     await sequelize.authenticate();
     const tables = await getTablesAndSchemas(sequelize);
     const relationships = await getTableRelationships(sequelize);
-    const dbMetaData = { tables, relationships } as DbMetadata;
+    const dbMetaData = { tables, relationships };
     
     await sequelize.close();
     return dbMetaData;
@@ -210,3 +197,10 @@ export const generateTableMetaData = async (uri: string | { [key: string]: any }
     throw error;
   }
 }
+
+module.exports = {
+  generateTableMetaData,
+  getTablesAndSchemas,
+  getTableColumns,
+  getTableRelationships
+};

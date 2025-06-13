@@ -1,9 +1,8 @@
-import { GoogleGenerativeAI } from "@google/generative-ai";
-import { generateTableMetaData } from "./generateDbMetaData";
-import { DbMetadata } from "../../types";
+const { GoogleGenerativeAI } = require("@google/generative-ai");
+const { generateTableMetaData } = require("./generateDbMetaData");
 
 const apiKey = process.env.GEMINI_API_KEY;
-const genAI = new GoogleGenerativeAI(apiKey!);
+const genAI = new GoogleGenerativeAI(apiKey);
 
 const system = `Vous êtes un expert en génération de requêtes SQL pour une base de données PostgreSQL.
 Votre tâche est de générer des requêtes SQL optimisées basées sur les demandes des utilisateurs et de fournir un raisonnement détaillé sur votre approche.
@@ -41,18 +40,14 @@ Votre tâche est de générer des requêtes SQL optimisées basées sur les dema
 Schéma de la base de données:
 `;
 
-export const sanitizeResponse = (aiResponse: string) => {
+const sanitizeResponse = (aiResponse) => {
   try {
-    // Remove markdown code block markers and trim whitespace
     const cleanedResponse = aiResponse
-      .replace(/^```json\s*/, '')  // Remove opening ```json
-      .replace(/\s*```$/, '')      // Remove closing ```
+      .replace(/^```json\s*/, '')
+      .replace(/\s*```$/, '')
       .trim();
 
-    // Parse the cleaned JSON string
     const data = JSON.parse(cleanedResponse);
-    
-    // No need to sanitize the SQL query further as it's already clean
     return data;
   } catch (e) {
     console.error("Parse error:", e);
@@ -68,30 +63,23 @@ export const sanitizeResponse = (aiResponse: string) => {
   }
 };
 
-
-export const sanitizeSQ = (aiResponse: string) => {
-  // Remove markdown SQL code block markers
+const sanitizeSQ = (aiResponse) => {
   let cleanedSQL = aiResponse.replace(/```sql|```/g, "");
-
-  // Replace all newline characters \n with a space
   cleanedSQL = cleanedSQL.replace(/\n/g, " ");
-
-  // Replace multiple spaces/tabs with a single space
   cleanedSQL = cleanedSQL.replace(/\s+/g, " ").trim();
-
   return cleanedSQL;
-}
+};
 
-export const getQuery = async (query: string, sys: string, uri: string, language: string) => {
-  console.log("generating db meta....")
+const getQuery = async (query, sys, uri, language) => {
+  console.log("generating db meta....");
   const metaData = await generateTableMetaData(uri);
   const stringMetaData = JSON.stringify(metaData);
 
-  console.log("Generating relevant metadata...")
+  console.log("Generating relevant metadata...");
   const relevantMetaData = await getRelevantMetaData(query, stringMetaData, language);
   console.log("Relevant Metadata Generated: ", relevantMetaData);
 
-  const queryPrompts = {
+   const queryPrompts = {
     fr: `
     ### Tâche:
     Analysez les métadonnées de base de données suivantes et générez une réponse complète incluant:
@@ -140,7 +128,7 @@ export const getQuery = async (query: string, sys: string, uri: string, language
     `
   };
 
-  const selectedPrompt = `
+   const selectedPrompt = `
     ${queryPrompts[language === 'en' ? 'en' : 'fr']}
     
     #### Métadonnées de la base de données:
@@ -164,11 +152,11 @@ export const getQuery = async (query: string, sys: string, uri: string, language
   `;
 
   const rawResponse = await callGemini(selectedPrompt, system + stringMetaData);
-  return sanitizeResponse(rawResponse!);
+  return sanitizeResponse(rawResponse);
 };
 
-export const getRelevantMetaData = async (queryByUser: string, metaData: string, language: string) => {
-  const relevantMetaDataQueries = {
+const getRelevantMetaData = async (queryByUser, metaData, language) => {
+   const relevantMetaDataQueries = {
     fr: `
     ### Tâche:
     - Extrayez **uniquement les tables, colonnes et relations nécessaires** pour répondre à la requête de l'utilisateur.
@@ -219,8 +207,7 @@ export const getRelevantMetaData = async (queryByUser: string, metaData: string,
   return response;
 };
 
-
-export const callGemini = async (query: string, sys: string) => {
+const callGemini = async (query, sys) => {
   try {
     const model = genAI.getGenerativeModel({ 
       model: "gemini-2.0-flash-lite",
@@ -239,4 +226,12 @@ export const callGemini = async (query: string, sys: string) => {
     console.error("Error calling Gemini:", error);
     throw new Error("Failed to generate response from Gemini");
   }
-}
+};
+
+module.exports = {
+  sanitizeResponse,
+  sanitizeSQ,
+  getQuery,
+  getRelevantMetaData,
+  callGemini
+};
