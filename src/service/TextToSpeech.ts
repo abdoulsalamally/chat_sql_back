@@ -2,7 +2,13 @@ import { PollyClient, SynthesizeSpeechCommand } from '@aws-sdk/client-polly';
 
 const MAX_TEXT_LENGTH = 3000; // AWS Polly's character limit
 
-export const ConvertTextToSpeech = async (text: string) => {
+// Define voice mapping for different languages
+const VOICE_MAP = {
+    en: 'Joanna',
+    fr: 'Lea'
+} as const;
+
+export const ConvertTextToSpeech = async (text: string, language: string) => {
     if (!process.env.AWS_ACCESS_KEY_ID || !process.env.AWS_SECRET_ACCESS_KEY) {
         throw new Error('AWS credentials are not configured');
     }
@@ -26,7 +32,7 @@ export const ConvertTextToSpeech = async (text: string) => {
     const command = new SynthesizeSpeechCommand({
         Text: finalText,
         OutputFormat: 'mp3',
-        VoiceId: 'Lea',
+        VoiceId: language === 'en' ? 'Joanna' : 'Lea',
     });
 
     try {

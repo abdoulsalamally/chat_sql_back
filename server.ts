@@ -103,7 +103,7 @@ app.post('/api/getTables', async (req, res) => {
 
 app.post('/api/text-to-speech', async (req, res) => {
     try {
-        const { text } = req.body;
+        const { text,language } = req.body;
         
         if (!text) {
             return res.status(400).json({ 
@@ -111,7 +111,7 @@ app.post('/api/text-to-speech', async (req, res) => {
             });
         }
 
-        const result = await ConvertTextToSpeech(text);
+        const result = await ConvertTextToSpeech(text,language);
         
         if (!result.audioBuffer) {
             return res.status(500).json({ 
@@ -144,7 +144,7 @@ app.post('/api/text-to-speech', async (req, res) => {
 app.post('/api/getResult', async (req, res) => {
   let sequelize;
   try {
-    const { query, uri } = req.body;
+    const { query, uri, language } = req.body;
     
     // Debug log
     console.log('Received query:', query);
@@ -179,7 +179,7 @@ app.post('/api/getResult', async (req, res) => {
     await sequelize.authenticate();
 
     // Now pass the connection string to getQuery
-    const resp = await getQuery(query, "", connectionString);
+    const resp = await getQuery(query, "", connectionString, language);
     
     if (!resp || !resp.query) {
       await sequelize.close();
@@ -205,7 +205,7 @@ app.post('/api/getResult', async (req, res) => {
     
     // Execute the query
     const data = await sequelize.query(queryToExecute);
-    const naturalResponse = await getNaturalResponse(data[0], queryToExecute);
+    const naturalResponse = await getNaturalResponse(data[0], queryToExecute, language);
     await sequelize.close();
     
     return res.status(200).json({
@@ -331,57 +331,93 @@ async function testDbConnectionMySql(uri: {
 }
 
 // Add this function after your imports
-async function getNaturalResponse(queryResults: any[], sqlQuery: string) {
+async function getNaturalResponse(queryResults: any[], sqlQuery: string, language: string) {
   try {
     if (!process.env.GEMINI_API_KEY) {
-      throw new Error("GEMINI_API_KEY is not set in environment variables");
+      throw new Error(language === 'en' 
+        ? "GEMINI_API_KEY is not set in environment variables"
+        : "GEMINI_API_KEY n'est pas défini dans les variables d'environnement"
+      );
     }
 
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
     const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-lite" });
 
-    const prompt = `Analysez cette requête SQL : "${sqlQuery}"
-    et ces résultats : ${JSON.stringify(queryResults, null, 2)}
+    const prompts = {
+      fr: `Analysez cette requête SQL : "${sqlQuery}"
+      et ces résultats : ${JSON.stringify(queryResults, null, 2)}
 
-    Instructions de formatage :
-    1. Si les résultats contiennent une liste d'employés ou de personnes :
-       - Présentez chaque personne sur une nouvelle ligne numérotée
-       - Incluez toutes les informations pertinentes (nom, poste, département, etc.)
-       - Format exemple : "1. [Nom] - [Poste] (Département: [Dept])"
-       - Eviter d'etre technique, utilisez un langage naturel simple sans toute fois expliquer ce que la requete SQL fait.
-    2. Pour les autres types de données :
-      veuillez fournir un résumé en langage naturel de ce que montrent les données.
-      Formatez votre réponse comme suit :
-      - Listez directement les points de données clés
-      - Utilisez des puces pour les principales conclusions
-      - Incluez les nombres/quantités
-      - Mettez en évidence les éléments/valeurs les plus importants
-      - Mentionnez les tendances significatives
-      - Eviter d'etre technique, utilisez un langage naturel simple sans toute fois expliquer ce que la requete SQL fait.
-      
-      Gardez la réponse brève et commencez directement par les faits. Pas de phrases d'introduction.
+      Instructions de formatage :
+      1. Si les résultats contiennent une liste d'employés ou de personnes :
+         - Présentez chaque personne sur une nouvelle ligne numérotée
+         - Incluez toutes les informations pertinentes (nom, poste, département, etc.)
+         - Format exemple : "1. [Nom] - [Poste] (Département: [Dept])"
+         - Eviter d'etre technique, utilisez un langage naturel simple sans toute fois expliquer ce que la requete SQL fait.
 
-    3. Règles générales :
-       - Listez TOUS les résultats, ne pas résumer si moins de 50 entrées
-       - Utilisez un format clair et lisible
-       - Préservez toutes les valeurs numériques exactes
-       - Incluez toutes les informations des colonnes importantes
-       - Eviter d'etre technique, utilisez un langage naturel simple sans toute fois expliquer ce que la requete SQL fait.
-    Si aucun résultat : "Aucune donnée trouvée."
-    Si erreur : "Erreur dans l'exécution de la requête."
-    `;
+      2. Pour les autres types de données :
+         - Listez directement les points de données clés
+         - Utilisez des puces pour les principales conclusions
+         - Incluez les nombres/quantités
+         - Mettez en évidence les éléments/valeurs les plus importants
+         - Mentionnez les tendances significatives
+         - Eviter d'etre technique, utilisez un langage naturel simple
 
+      3. Règles générales :
+         - Listez TOUS les résultats, ne pas résumer si moins de 50 entrées
+         - Utilisez un format clair et lisible
+         - Préservez toutes les valeurs numériques exactes
+         - Incluez toutes les informations des colonnes importantes
+         - Eviter d'etre technique, utilisez un langage naturel simple
+
+      Si aucun résultat : "Aucune donnée trouvée."
+      Si erreur : "Erreur dans l'exécution de la requête."`,
+
+      en: `Analyze this SQL query: "${sqlQuery}"
+      and these results: ${JSON.stringify(queryResults, null, 2)}
+
+      Formatting instructions:
+      1. If results contain a list of employees or people:
+         - Present each person on a new numbered line
+         - Include all relevant information (name, position, department, etc.)
+         - Example format: "1. [Name] - [Position] (Department: [Dept])"
+         - Avoid being technical, use simple natural language without explaining what the SQL query does.
+
+      2. For other types of data:
+         - List key data points directly
+         - Use bullets for main findings
+         - Include numbers/quantities
+         - Highlight important elements/values
+         - Mention significant trends
+         - Avoid being technical, use simple natural language
+
+      3. General rules:
+         - List ALL results, don't summarize if less than 50 entries
+         - Use clear and readable format
+         - Preserve all exact numerical values
+         - Include all important column information
+         - Avoid being technical, use simple natural language
+
+      If no results: "No data found."
+      If error: "Error in query execution."`
+    };
+
+    const prompt = prompts[language === 'en' ? 'en' : 'fr'];
     const result = await model.generateContent(prompt);
     const response = await result.response;
     
     if (!response.text()) {
-      throw new Error("Réponse vide de l'API Gemini");
+      throw new Error(language === 'en' 
+        ? "Empty response from Gemini API"
+        : "Réponse vide de l'API Gemini"
+      );
     }
     
     return response.text();
   } catch (error) {
-    console.error("Erreur dans getNaturalResponse:", error);
-    return `Impossible de générer une réponse en langage naturel: ${error instanceof Error ? error.message : 'Erreur inconnue'}`;
+    console.error("Error in getNaturalResponse:", error);
+    return language === 'en'
+      ? `Unable to generate natural language response: ${error instanceof Error ? error.message : 'Unknown error'}`
+      : `Impossible de générer une réponse en langage naturel: ${error instanceof Error ? error.message : 'Erreur inconnue'}`;
   }
 }
 
@@ -440,7 +476,7 @@ async function generateTableMetaData(uri: string | MySQLConfig) {
 // Update the getSuggestions endpoint
 app.post('/api/getSuggestions', async (req, res) => {
   try {
-    const { uri } = req.body;
+    const { uri, language } = req.body;
     
     const metaData = await generateTableMetaData(uri);
     
@@ -451,62 +487,116 @@ app.post('/api/getSuggestions', async (req, res) => {
     const genAI = new GoogleGenerativeAI(process.env.GEMINI_API_KEY);
     const model = genAI.getGenerativeModel({ model: "gemini-2.0-flash-lite" });
 
-    const prompt = `
-    En tant qu'assistant SQL, analysez ce schéma de base de données et générez 5 questions pertinentes.
+    // Define prompts for both languages
+    const prompts = {
+      en: `
+        As a SQL assistant, analyze this database schema and generate 5 relevant questions.
 
-    Schéma de la base de données:
-    ${JSON.stringify(metaData, null, 2)}
+        Database Schema:
+        ${JSON.stringify(metaData, null, 2)}
 
-    Instructions:
-    - Générez des questions naturelles et simples
-    - Utilisez les relations entre les tables pour obtenir des descriptions complètes
-    - Évitez les questions qui donneraient uniquement des IDs comme résultats
-    - Privilégiez les questions qui combinent les informations de plusieurs tables
-    - Assurez-vous d'inclure les noms, descriptions et détails pertinents dans les requêtes
-    - Incluez des questions sur les agrégations (sommes, moyennes, etc.)
-    - Incluez des questions sur les classements ou les tendances
-    - Évitez les termes techniques SQL
-    - Les questions doivent être en français
+        Instructions:
+        - Generate natural and simple questions
+        - Use table relationships to get complete descriptions
+        - Avoid questions that would only return IDs as results
+        - Prefer questions that combine information from multiple tables
+        - Make sure to include names, descriptions, and relevant details in queries
+        - Include questions about aggregations (sums, averages, etc.)
+        - Include questions about rankings or trends
+        - Avoid technical SQL terms
+        - Questions must be in English
 
-    Règles pour des résultats plus descriptifs:
-    - Toujours inclure les colonnes de description/nom avec les IDs
-    - Suggérer des questions qui utilisent des JOINS pour obtenir les détails associés
-    - Penser aux relations parent-enfant entre les tables
-    - Inclure des questions qui combinent informations quantitatives et qualitatives
+        Rules for more descriptive results:
+        - Always include description/name columns with IDs
+        - Suggest questions that use JOINS to get associated details
+        - Consider parent-child relationships between tables
+        - Include questions that combine quantitative and qualitative information
 
-    Format des questions:
-    - Chaque question doit commencer par un emoji pertinent:
-      * 💰 pour les questions liées aux ventes/revenus (avec détails des produits/services)
-      * 📊 pour les statistiques/tendances (incluant descriptions et contexte)
-      * 👥 pour les questions sur les clients/employés (avec noms et détails)
-      * 📈 pour les performances/croissance (avec descriptions complètes)
-      * 🏆 pour les classements/tops (incluant tous les détails pertinents)
+        Question format:
+        - Each question should start with a relevant emoji:
+          * 💰 for sales/revenue questions (with product/service details)
+          * 📊 for statistics/trends (including descriptions and context)
+          * 👥 for customer/employee questions (with names and details)
+          * 📈 for performance/growth (with complete descriptions)
+          * 🏆 for rankings/tops (including all relevant details)
 
-    Exemple de bonnes questions:
-    - "👥 Quels sont les noms et contacts de nos clients les plus fidèles?"
-    - "🏆 Quels sont les produits les plus vendus avec leurs noms et descriptions?"
-    - "💰 Quel est le chiffre d'affaires par catégorie de produits (avec noms des catégories)?"
+        Example good questions:
+        - "👥 What are the names and contacts of our most loyal customers?"
+        - "🏆 What are the best-selling products with their names and descriptions?"
+        - "💰 What is the revenue by product category (with category names)?"
 
-    Répondez UNIQUEMENT avec un objet JSON valide dans ce format exact:
-    {
-      "suggestions": [
-        "💰 Question complète avec détails",
-        "📊 Question avec contexte",
-        "👥 Question sur les personnes avec noms",
-        "📈 Question sur la croissance avec descriptions",
-        "🏆 Question sur les tops avec détails"
-      ]
-    }
+        Reply ONLY with a valid JSON object in this exact format:
+        {
+          "suggestions": [
+            "💰 Complete question with details",
+            "📊 Question with context",
+            "👥 Question about people with names",
+            "📈 Question about growth with descriptions",
+            "🏆 Question about tops with details"
+          ]
+        }
 
-    NE PAS inclure de formatage markdown, de backticks, ou d'autres caractères spéciaux.
-    NE PAS inclure d'explications ou de texte supplémentaire.
-    SEULEMENT l'objet JSON avec les emojis au début de chaque question.`;
+        DO NOT include markdown formatting, backticks, or other special characters.
+        DO NOT include explanations or additional text.
+        ONLY the JSON object with emojis at the start of each question.`,
+      fr: `
+        En tant qu'assistant SQL, analysez ce schéma de base de données et générez 5 questions pertinentes.
 
+        Schéma de la base de données:
+        ${JSON.stringify(metaData, null, 2)}
+
+        Instructions:
+        - Générez des questions naturelles et simples
+        - Utilisez les relations entre les tables pour obtenir des descriptions complètes
+        - Évitez les questions qui donneraient uniquement des IDs comme résultats
+        - Privilégiez les questions qui combinent les informations de plusieurs tables
+        - Assurez-vous d'inclure les noms, descriptions et détails pertinents dans les requêtes
+        - Incluez des questions sur les agrégations (sommes, moyennes, etc.)
+        - Incluez des questions sur les classements ou les tendances
+        - Évitez les termes techniques SQL
+        - Les questions doivent être en français
+
+        Règles pour des résultats plus descriptifs:
+        - Toujours inclure les colonnes de description/nom avec les IDs
+        - Suggérer des questions qui utilisent des JOINS pour obtenir les détails associés
+        - Penser aux relations parent-enfant entre les tables
+        - Inclure des questions qui combinent informations quantitatives et qualitatives
+
+        Format des questions:
+        - Chaque question doit commencer par un emoji pertinent:
+          * 💰 pour les questions liées aux ventes/revenus (avec détails des produits/services)
+          * 📊 pour les statistiques/tendances (incluant descriptions et contexte)
+          * 👥 pour les questions sur les clients/employés (avec noms et détails)
+          * 📈 pour les performances/croissance (avec descriptions complètes)
+          * 🏆 pour les classements/tops (incluant tous les détails pertinents)
+
+        Exemple de bonnes questions:
+        - "👥 Quels sont les noms et contacts de nos clients les plus fidèles?"
+        - "🏆 Quels sont les produits les plus vendus avec leurs noms et descriptions?"
+        - "💰 Quel est le chiffre d'affaires par catégorie de produits (avec noms des catégories)?"
+
+        Répondez UNIQUEMENT avec un objet JSON valide dans ce format exact:
+        {
+          "suggestions": [
+            "💰 Question complète avec détails",
+            "📊 Question avec contexte",
+            "👥 Question sur les personnes avec noms",
+            "📈 Question sur la croissance avec descriptions",
+            "🏆 Question sur les tops avec détails"
+          ]
+        }
+
+        NE PAS inclure de formatage markdown, de backticks, ou d'autres caractères spéciaux.
+        NE PAS inclure d'explications ou de texte supplémentaire.
+        SEULEMENT l'objet JSON avec les emojis au début de chaque question.`
+    };
+
+    const prompt = prompts[language === 'en' ? 'en' : 'fr'];
     const result = await model.generateContent(prompt);
     const response = await result.response;
     
     if (!response.text()) {
-      throw new Error("Réponse vide de l'API Gemini");
+      throw new Error(language === 'en' ? "Empty response from Gemini API" : "Réponse vide de l'API Gemini");
     }
 
     // Clean the response text before parsing
@@ -521,15 +611,16 @@ app.post('/api/getSuggestions', async (req, res) => {
     } catch (parseError) {
       console.error("JSON parsing error:", parseError);
       return res.status(500).json({
-        error: "Erreur de format dans la réponse",
+        error: language === 'en' ? "Error in response format" : "Erreur de format dans la réponse",
         rawResponse: cleanedResponse
       });
     }
 
   } catch (error) {
-    console.error("Erreur dans getSuggestions:", error);
+    console.error("Error in getSuggestions:", error);
     return res.status(500).json({
-      error: error instanceof Error ? error.message : "Erreur lors de la génération des suggestions",
+      error: error instanceof Error ? error.message : 
+        (language === 'en' ? "Error generating suggestions" : "Erreur lors de la génération des suggestions"),
     });
   }
 });
