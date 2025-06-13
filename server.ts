@@ -14,6 +14,11 @@ import { Sequelize } from 'sequelize';
 import { ConvertTextToSpeech } from './src/service/TextToSpeech';
 
 
+interface TextToSpeechRequest {
+  text: string;
+  language: string;
+}
+
 // First, add this interface at the top of the file
 interface MySQLConfig {
   dialect: 'mysql';
@@ -23,6 +28,8 @@ interface MySQLConfig {
   port?: number;
   database: string;
 }
+
+
 
 // Create an Express application
 const app = express();
@@ -225,6 +232,11 @@ app.post('/api/getResult', async (req, res) => {
       err: err instanceof Error ? err.message : "Invalid Prompt or Database Connection"
     });
   }
+});
+
+//````````````````````````TESTING API`````````````````````````````````````
+app.get("/", (req, res) => {
+    res.send("Welcome to ChatSQL backend");
 });
 
 app.post('/api/testConnection', async (req, res) => {
