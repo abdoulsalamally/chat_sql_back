@@ -11,6 +11,14 @@ const { getQuery } = require('./src/service/openai');
 const { validateAndCorrectQuery } = require('./src/service/queryValidator');
 const { ConvertTextToSpeech } = require('./src/service/TextToSpeech');
 
+// Import centralized database configuration
+const { 
+  getDbConfig, 
+  getMySQLConnectionString, 
+  isDatabaseMysql, 
+  isDatabasePostgres 
+} = require('./db');
+
 // Create an Express application
 const app = express();
 app.use(morgan('dev'));
@@ -22,12 +30,11 @@ app.use(cors({
 // Set the port number for the server
 const PORT = process.env.PORT;
 
-app.post('/api/getTables', async (req, res) => {
+app.get('/api/getTables', async (req, res) => {
   try {
-    const { uri } = req.body;
-    
-    if (typeof uri === 'string') {
+    if (isDatabasePostgres()) {
       // PostgreSQL handling
+      const uri = getDbConfig();
       const client = new Client({
         connectionString: uri
       });
@@ -48,8 +55,9 @@ app.post('/api/getTables', async (req, res) => {
         tables: result.rows.map(row => row.table_name)
       });
       
-    } else {
+    } else if (isDatabaseMysql()) {
       // MySQL handling
+      const uri = getDbConfig();
       const connection = await mysql2.createConnection({
         host: uri.host,
         user: uri.username,
@@ -124,33 +132,42 @@ app.post('/api/text-to-speech', async (req, res) => {
 app.post('/api/getResult', async (req, res) => {
   let sequelize;
   try {
-    const { query, uri, language } = req.body;
+    // Only get query and language from frontend
+    const { query, language } = req.body;
     
     console.log('Received query:', query);
     
-    const connectionString = typeof uri === 'object' && uri.dialect === 'mysql'
-      ? `mysql://${uri.username}:${uri.password}@${uri.host}:${uri.port || 3306}/${uri.database}`
-      : uri;
+    // Get database configuration from backend
+    let connectionString;
+    if (isDatabaseMysql()) {
+      connectionString = getMySQLConnectionString();
+    } else if (isDatabasePostgres()) {
+      connectionString = getDbConfig();
+    } else {
+      throw new Error('Invalid database configuration');
+    }
 
-    if (typeof uri === 'object' && uri.dialect === 'mysql') {
+    // Setup Sequelize based on database type
+    if (isDatabaseMysql()) {
+      const dbConfig = getDbConfig();
       sequelize = new Sequelize({
         dialect: 'mysql',
         dialectModule: mysql2,
-        host: uri.host,
-        port: uri.port || 3306,
-        username: uri.username,
-        password: uri.password || '',
-        database: uri.database,
+        host: dbConfig.host,
+        port: dbConfig.port || 3306,
+        username: dbConfig.username,
+        password: dbConfig.password || '',
+        database: dbConfig.database,
         dialectOptions: {
           connectTimeout: 60000,
           timezone: '+00:00'
         },
         logging: false
       });
-    } else if (typeof uri === 'string') {
-      sequelize = new Sequelize(uri);
+    } else if (isDatabasePostgres()) {
+      sequelize = new Sequelize(connectionString);
     } else {
-      throw new Error('Invalid connection configuration');
+      throw new Error('Invalid database configuration');
     }
 
     await sequelize.authenticate();
@@ -203,87 +220,57 @@ app.get("/", (req, res) => {
   res.send("Welcome to ChatSQL backend");
 });
 
-app.post('/api/testConnection', async (req, res) => {
+app.get('/api/testConnection', async (req, res) => {
   try {
-    const { uri } = req.body;
-    if(!uri) {
-      res.status(401).json({
-        "connection": false
-      });
-    }
-    const conn = await testDbConnection(uri);
+    const conn = await testDbConnection();
     res.status(200).json({
-      "connection": conn
+      "connection": conn.success,
+      "error": conn.error
     });
   } catch (error) {
-    res.status(401).json({
-      "connection": false
+    res.status(500).json({
+      "connection": false,
+      "error": error instanceof Error ? error.message : "Unknown error occurred"
     });
   }
 });
 
-app.post('/api/testConnection_mysql', async (req, res) => {
+async function testDbConnection() {
   try {
-    const { uri } = req.body;
+    let sequelize;
     
-    if (!uri || !uri.username || !uri.host || !uri.database) {
-      return res.status(400).json({
-        connection: false,
-        error: "Missing required connection parameters"
+    if (isDatabaseMysql()) {
+      const dbConfig = getDbConfig();
+      sequelize = new Sequelize({
+        dialect: 'mysql',
+        dialectModule: mysql2,
+        host: dbConfig.host,
+        port: dbConfig.port || 3306,
+        username: dbConfig.username,
+        password: dbConfig.password || '',
+        database: dbConfig.database,
+        dialectOptions: {
+          connectTimeout: 60000,
+          timezone: '+00:00'
+        },
+        logging: false,
+        pool: {
+          max: 5,
+          min: 0,
+          acquire: 30000,
+          idle: 10000
+        },
+        retry: {
+          max: 3
+        }
       });
+    } else if (isDatabasePostgres()) {
+      const connectionString = getDbConfig();
+      sequelize = new Sequelize(connectionString);
+    } else {
+      throw new Error('Invalid database configuration');
     }
-
-    const conn = await testDbConnectionMySql(uri);
-    return res.status(200).json({
-      connection: conn.success,
-      error: conn.error
-    });
-  } catch (error) {
-    return res.status(500).json({
-      connection: false,
-      error: error instanceof Error ? error.message : "Unknown error occurred"
-    });
-  }
-});
-
-async function testDbConnection(uri) {
-  const sequelize = new Sequelize(uri);
-  try {
-    await sequelize.authenticate();
-    await sequelize.close();
-    return true;
-  } catch (error) {
-    console.error('Database connection failed:', error);
-    return false;
-  }
-}
-
-async function testDbConnectionMySql(uri) {
-  const sequelize = new Sequelize({
-    dialect: 'mysql',
-    dialectModule: mysql2,
-    host: uri.host,
-    port: uri.port || 3306,
-    username: uri.username,
-    password: uri.password || '',
-    database: uri.database,
-    dialectOptions: {
-      connectTimeout: 60000,
-      timezone: '+00:00'
-    },
-    logging: console.log,
-    pool: {
-      max: 5,
-      min: 0,
-      acquire: 30000,
-      idle: 10000
-    },
-    retry: {
-      max: 3
-    }
-  });
-
-  try {
+    
     await sequelize.authenticate();
     await sequelize.close();
     return { success: true };
@@ -386,9 +373,10 @@ async function getNaturalResponse(queryResults, sqlQuery, language) {
   }
 }
 
-async function generateTableMetaData(uri) {
+async function generateTableMetaData() {
   try {
-    if (typeof uri === 'string') {
+    if (isDatabasePostgres()) {
+      const uri = getDbConfig();
       const client = new Client({ connectionString: uri });
       await client.connect();
       
@@ -405,7 +393,8 @@ async function generateTableMetaData(uri) {
       
       await client.end();
       return result.rows;
-    } else {
+    } else if (isDatabaseMysql()) {
+      const uri = getDbConfig();
       const connection = await mysql2.createConnection({
         host: uri.host,
         user: uri.username,
@@ -436,9 +425,10 @@ async function generateTableMetaData(uri) {
 
 app.post('/api/getSuggestions', async (req, res) => {
   try {
-    const { uri, language } = req.body;
+    // Only get language from frontend
+    const { language } = req.body;
     
-    const metaData = await generateTableMetaData(uri);
+    const metaData = await generateTableMetaData();
     
     if (!process.env.GEMINI_API_KEY) {
       throw new Error("GEMINI_API_KEY is not set in environment variables");
