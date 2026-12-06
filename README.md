@@ -55,33 +55,35 @@ npm install
 
 ### 2. Configure environment variables
 
-Create a .env file in the backend root directory. The current database configuration in db.js reads the following variables:
+Create a .env file in the backend root directory. The database configuration in db.js reads the following variables. MySQL credentials are required when DB_TYPE=mysql; POSTGRES_URI is required when DB_TYPE=postgresql. There are no hard-coded database credential fallbacks:
 
 ~~~env
 PORT=3000
 
-# Gemini
-GEMINI_API_KEY=
+# Database selection
+DB_TYPE=mysql
 
-# Active database type in db.js: mysql or postgresql
-# The checked-in configuration currently selects mysql.
+# MySQL
 DB_HOST=localhost
 DB_PORT=3306
 DB_USERNAME=
 DB_PASSWORD=
 DB_DATABASE=
 
-# Used when db.js is configured to use PostgreSQL
+# PostgreSQL (used when DB_TYPE=postgresql)
 POSTGRES_URI=
 
-# Amazon Polly (required for text-to-speech in the current implementation)
+# Gemini
+GEMINI_API_KEY=
+
+# Amazon Polly
 AWS_ACCESS_KEY_ID=
 AWS_SECRET_ACCESS_KEY=
 ~~~
 
 Never commit your real .env file or paste credentials into source code. Use a database account with only the permissions required by the application.
 
-**Database selection:** The current db.js sets the active database type in source code. Set it to mysql or postgresql as appropriate. For MySQL, configure DB_HOST, DB_PORT, DB_USERNAME, DB_PASSWORD, and DB_DATABASE. For PostgreSQL, configure POSTGRES_URI.
+**Database selection:** Set `DB_TYPE=mysql` or `DB_TYPE=postgresql` in the backend environment. Supply the corresponding connection variables above. The frontend does not submit database credentials; all clients use the database configured on the backend.
 
 ### 3. Start the backend
 
@@ -101,10 +103,10 @@ The API uses the PORT environment variable. If it is not set, configure it befor
 
 ### 4. Connect the frontend
 
-In the [frontend repository](https://github.com/abdoulsalamally/chat_sql_ui), set API_ROUTE in config.tsx to the backend URL, for example:
+In the [frontend repository](https://github.com/abdoulsalamally/chat_sql_ui), set `VITE_API_URL` to the backend base URL (without a trailing slash), for example:
 
-~~~ts
-export const API_ROUTE = 'http://localhost:3000/'
+~~~env
+VITE_API_URL=http://localhost:3000
 ~~~
 
 ## API endpoints
