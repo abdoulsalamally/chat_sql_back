@@ -1,41 +1,49 @@
-// db.js - Centralized database configuration
+// Centralized, server-side database configuration.
 require('dotenv').config();
 
+const type = (process.env.DB_TYPE || 'mysql').toLowerCase();
+
 const dbConfig = {
-  // Choose your database type: 'mysql' or 'postgresql'
-  type: 'mysql', // or 'postgresql'
-  
-  // MySQL Configuration
+  type,
   mysql: {
     host: process.env.DB_HOST || 'localhost',
-    port: process.env.DB_PORT || 3306,
-    username: process.env.DB_USERNAME || 'ai',
-    password: process.env.DB_PASSWORD || 'N*OSukif5FLhYx_@',
-    database: process.env.DB_DATABASE || 'cra_mediabox',
-    dialect: 'mysql'
+    port: Number(process.env.DB_PORT || 3306),
+    username: process.env.DB_USERNAME || '',
+    password: process.env.DB_PASSWORD || '',
+    database: process.env.DB_DATABASE || '',
+    dialect: 'mysql',
   },
-  
-  // PostgreSQL Configuration
   postgresql: {
-    connectionString: process.env.POSTGRES_URI || 'postgresql://username:password@localhost:5432/database_name'
-  }
+    connectionString: process.env.POSTGRES_URI || '',
+  },
 };
 
-// Get the active database configuration
 function getDbConfig() {
   if (dbConfig.type === 'mysql') {
-    return dbConfig.mysql;
-  } else if (dbConfig.type === 'postgresql') {
-    return dbConfig.postgresql.connectionString;
-  } else {
-    throw new Error('Invalid database type specified in db.js');
+    const config = dbConfig.mysql;
+    const missing = ['DB_USERNAME', 'DB_PASSWORD', 'DB_DATABASE']
+      .filter((key) => !process.env[key]);
+    if (missing.length) {
+      throw new Error(`Missing required MySQL environment variables: ${missing.join(', ')}`);
+    }
+    return config;
   }
+
+  if (dbConfig.type === 'postgresql') {
+    if (!dbConfig.postgresql.connectionString) {
+      throw new Error('POSTGRES_URI is required when DB_TYPE=postgresql');
+    }
+    return dbConfig.postgresql.connectionString;
+  }
+
+  throw new Error('DB_TYPE must be either mysql or postgresql');
 }
 
-// Get connection string for MySQL
 function getMySQLConnectionString() {
-  const config = dbConfig.mysql;
-  return `mysql://${config.username}:${config.password}@${config.host}:${config.port}/${config.database}`;
+  const config = getDbConfig();
+  const username = encodeURIComponent(config.username);
+  const password = encodeURIComponent(config.password);
+  return `mysql://${username}:${password}@${config.host}:${config.port}/${config.database}`;
 }
 
 module.exports = {
@@ -43,5 +51,5 @@ module.exports = {
   getDbConfig,
   getMySQLConnectionString,
   isDatabaseMysql: () => dbConfig.type === 'mysql',
-  isDatabasePostgres: () => dbConfig.type === 'postgresql'
+  isDatabasePostgres: () => dbConfig.type === 'postgresql',
 };
